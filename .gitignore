@@ -1,0 +1,69 @@
+# ──────────────────────────────────────────────
+# NexFlowz — Lead Qualification Workflow
+# .gitignore
+# ──────────────────────────────────────────────
+
+# Environment & secrets — NEVER commit these
+.env
+.env.local
+.env.*.local
+.env.production
+*.pem
+*.key
+secrets.json
+
+# n8n local instance data
+.n8n/
+n8n-data/
+n8n.sqlite
+*.sqlite
+*.sqlite3
+
+# n8n exported workflows that contain live credentials
+# (only commit sanitised versions with placeholder creds)
+*credentials*.json
+*_with_creds.json
+
+# OS junk
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+Thumbs.db
+desktop.ini
+ehthumbs.db
+
+# Editor / IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Node (if you add any helper scripts later)
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+package-lock.json
+
+# Python (if you add utility scripts)
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+.venv/
+venv/
+
+# Logs
+logs/
+*.log
+
+# Temp / test artefacts
+tmp/
+temp/
+test-output/
+*.bak
+*.tmp

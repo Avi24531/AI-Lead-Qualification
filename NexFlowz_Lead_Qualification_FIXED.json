@@ -1,0 +1,357 @@
+{
+  "name": "NexFlowz Lead Qualification (Fixed)",
+  "nodes": [
+    {
+      "parameters": {
+        "formTitle": "Contact Form",
+        "formFields": {
+          "values": [
+            { "fieldLabel": "Name" },
+            { "fieldLabel": "Address" },
+            { "fieldLabel": "Email", "fieldType": "email" },
+            { "fieldLabel": "Phone", "fieldType": "number" },
+            { "fieldLabel": "Company" },
+            { "fieldLabel": "Project Description", "fieldType": "textarea" },
+            {
+              "fieldLabel": "Urgency",
+              "fieldType": "dropdown",
+              "fieldOptions": {
+                "values": [
+                  { "option": "1-2 weeks" },
+                  { "option": "2-4 weeks" },
+                  { "option": "4-6 weeks" }
+                ]
+              }
+            },
+            { "fieldLabel": "Budget" }
+          ]
+        },
+        "options": { "appendAttribution": false, "buttonLabel": "Submit", "path": "" }
+      },
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.6,
+      "position": [-880, -32],
+      "id": "trigger-form-1",
+      "name": "On form submission",
+      "webhookId": "6d3f1e2b-de6e-4993-b3c7-f35d0ec7f569"
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-2.5-flash",
+          "mode": "list",
+          "cachedResultName": "models/gemini-2.5-flash"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=<role>\nYou are a Lead Scoring Expert specializing in the BANT (Budget, Authority, Need, Timing) qualification framework. Output JSON only.\n</role>\n\n<instructions>\nEvaluate Budget, Authority, Need, Timing each as hot, mid, or cold using the rules below, then output ONE overall score.\n\n- Budget: Hot = significant budget stated (>$5,000 or funded). Mid = vague but positive (e.g. $1,000-$5,000, flexible). Cold = none/very low/just exploring.\n- Authority: Hot = decision-maker/C-level (CEO, Founder, CTO, Director, Owner). Mid = influencer (Developer, Analyst, Specialist). Cold = no business authority (Student, Hobbyist, unemployed).\n- Need: Hot = specific, urgent, business-critical problem. Mid = general business goal. Cold = vague/personal/learning.\n- Timing: Hot = immediate (ASAP, this week, within the month). Mid = near-term (1-3 months). Cold = long-term/no timeline.\n\nOverall rules:\n- hot: at least 3 hot indicators AND zero cold indicators.\n- cold: 2 or more cold indicators.\n- mid: anything else.\n\nReturn ONLY this JSON, nothing else, no markdown fences:\n{\"score\": \"hot\" | \"mid\" | \"cold\", \"reasoning\": \"one sentence\"}\n</instructions>\n\n<inputs>\n<need>{{ $json['Project Description'] }}</need>\n<budget>{{ $json.Budget }}</budget>\n<timing>{{ $json.Urgency }}</timing>\n<authority>{{ $json.Company }}</authority>\n<email>{{ $json.Email }}</email>\n<phone>{{ $json.Phone }}</phone>\n<name>{{ $json.Name }}</name>\n<address>{{ $json.Address }}</address>\n</inputs>"
+            }
+          ]
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.2,
+      "position": [-656, -32],
+      "id": "score-lead-1",
+      "name": "Score Lead (BANT)",
+      "credentials": {
+        "googlePalmApi": { "id": "UvGNdRCNPN3paepu", "name": "Google Gemini(PaLM) Api account" }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "={{ $json.content.parts[0].text.replaceAll(\"```json\", \"\").replaceAll(\"```\", \"\").trim().parseJson() }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [-432, -32],
+      "id": "parse-score-1",
+      "name": "Parse Score JSON"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": { "caseSensitive": false, "leftValue": "", "typeValidation": "loose", "version": 3 },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.score }}",
+                    "rightValue": "hot",
+                    "operator": { "type": "string", "operation": "equals" },
+                    "id": "cond-hot"
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": { "caseSensitive": false, "leftValue": "", "typeValidation": "loose", "version": 3 },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.score }}",
+                    "rightValue": "mid",
+                    "operator": { "type": "string", "operation": "equals" },
+                    "id": "cond-mid"
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": { "caseSensitive": false, "leftValue": "", "typeValidation": "loose", "version": 3 },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.score }}",
+                    "rightValue": "cold",
+                    "operator": { "type": "string", "operation": "equals" },
+                    "id": "cond-cold"
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        },
+        "options": { "fallbackOutput": 2 }
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [-208, -32],
+      "id": "switch-route-1",
+      "name": "Route by Score"
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-2.5-flash",
+          "mode": "list",
+          "cachedResultName": "models/gemini-2.5-flash"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=You are writing a follow-up email for NexFlowz, an AI automation agency, to a HOT lead who just submitted an intake form.\n\nLead data:\nName: {{ $('On form submission').item.json.Name }}\nEmail: {{ $('On form submission').item.json.Email }}\nCompany: {{ $('On form submission').item.json.Company }}\nProject description: {{ $('On form submission').item.json['Project Description'] }}\nBudget: {{ $('On form submission').item.json.Budget }}\nUrgency: {{ $('On form submission').item.json.Urgency }}\n\nWrite the email body:\n- Open by referencing their specific project description (not generic).\n- Briefly restate the problem in your own words to show you understood it.\n- Propose a high-level solution approach in 3-4 bullet points (no exact pricing -- say \"pricing depends on final scope, but typically falls in the [X] range given what you've described\").\n- End with a clear single CTA: book a 15-20 min call this week, include placeholder [BOOKING_LINK].\n- Tone: confident, consultative, no fluff. Max 150 words. Plain text, no markdown headers.\nNever invent specific prices, timelines, or guarantees. Never mention the internal qualification category or score to the lead.\n\nReturn ONLY this JSON, no markdown fences:\n{\"subject\": \"\", \"body\": \"\"}"
+            }
+          ]
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.2,
+      "position": [80, -272],
+      "id": "hot-email-1",
+      "name": "Write Hot Email",
+      "credentials": {
+        "googlePalmApi": { "id": "UvGNdRCNPN3paepu", "name": "Google Gemini(PaLM) Api account" }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "={{ $json.content.parts[0].text.replaceAll(\"```json\", \"\").replaceAll(\"```\", \"\").trim().parseJson() }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [304, -272],
+      "id": "hot-parse-1",
+      "name": "Parse Hot Email"
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('On form submission').item.json.Email }}",
+        "subject": "={{ $json.subject }}",
+        "emailType": "text",
+        "message": "={{ $json.body }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [528, -272],
+      "id": "hot-send-1",
+      "name": "Send Hot Email",
+      "webhookId": "13ae3961-0c76-45df-b095-6068566d4e8e",
+      "credentials": {
+        "gmailOAuth2": { "id": "rdiFFCJRrQFKiWFa", "name": "Gmail OAuth2 API" }
+      }
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-2.5-flash",
+          "mode": "list",
+          "cachedResultName": "models/gemini-2.5-flash"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=You are writing a follow-up email for NexFlowz, an AI automation agency, to a WARM (mid) lead who just submitted an intake form.\n\nLead data:\nName: {{ $('On form submission').item.json.Name }}\nEmail: {{ $('On form submission').item.json.Email }}\nCompany: {{ $('On form submission').item.json.Company }}\nProject description: {{ $('On form submission').item.json['Project Description'] }}\nBudget: {{ $('On form submission').item.json.Budget }}\nUrgency: {{ $('On form submission').item.json.Urgency }}\n\nWrite the email body:\n- Open with a warm thank-you, reference their project briefly.\n- Give 1-2 sentences of relevant value (a quick insight or a similar use case you've automated before, kept generic enough to not need specifics).\n- Offer a resource instead of a hard pitch: invite them to a short discovery call OR offer to send a 1-page breakdown of how similar automations work.\n- Soft CTA, low pressure. Max 120 words. Plain text, no markdown headers.\nNever invent specific prices, timelines, or guarantees. Never mention the internal qualification category or score to the lead.\n\nReturn ONLY this JSON, no markdown fences:\n{\"subject\": \"\", \"body\": \"\"}"
+            }
+          ]
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.2,
+      "position": [80, 16],
+      "id": "mid-email-1",
+      "name": "Write Warm Email",
+      "credentials": {
+        "googlePalmApi": { "id": "UvGNdRCNPN3paepu", "name": "Google Gemini(PaLM) Api account" }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "={{ $json.content.parts[0].text.replaceAll(\"```json\", \"\").replaceAll(\"```\", \"\").trim().parseJson() }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [304, 16],
+      "id": "mid-parse-1",
+      "name": "Parse Warm Email"
+    },
+    {
+      "parameters": {
+        "resume": "timeInterval",
+        "unit": "hours",
+        "amount": "={{ Math.floor(Math.random() * (72 - 48 + 1)) + 48 }}"
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [528, 16],
+      "id": "mid-wait-1",
+      "name": "Wait 48-72h (Warm)",
+      "webhookId": "a0fba9fc-28c0-405b-8da7-cda44fee013b"
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('On form submission').item.json.Email }}",
+        "subject": "={{ $json.subject }}",
+        "emailType": "text",
+        "message": "={{ $json.body }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [752, 16],
+      "id": "mid-send-1",
+      "name": "Send Warm Email",
+      "webhookId": "7ad16a57-0c1e-4492-8d9f-d123675965b8",
+      "credentials": {
+        "gmailOAuth2": { "id": "rdiFFCJRrQFKiWFa", "name": "Gmail OAuth2 API" }
+      }
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-2.5-flash",
+          "mode": "list",
+          "cachedResultName": "models/gemini-2.5-flash"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=You are writing a follow-up email for NexFlowz, an AI automation agency, to a COLD lead who just submitted an intake form.\n\nLead data:\nName: {{ $('On form submission').item.json.Name }}\nEmail: {{ $('On form submission').item.json.Email }}\nProject description: {{ $('On form submission').item.json['Project Description'] }}\n\nWrite the email body:\n- Short, friendly thank-you for their interest.\n- No proposal, no pricing talk.\n- Mention they'll get occasional tips/case studies, and invite them to reach back out whenever they're ready.\n- Max 80 words. Plain text, no markdown headers.\n\nReturn ONLY this JSON, no markdown fences:\n{\"subject\": \"\", \"body\": \"\"}"
+            }
+          ]
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.2,
+      "position": [80, 304],
+      "id": "cold-email-1",
+      "name": "Write Cold Email",
+      "credentials": {
+        "googlePalmApi": { "id": "UvGNdRCNPN3paepu", "name": "Google Gemini(PaLM) Api account" }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "={{ $json.content.parts[0].text.replaceAll(\"```json\", \"\").replaceAll(\"```\", \"\").trim().parseJson() }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [304, 304],
+      "id": "cold-parse-1",
+      "name": "Parse Cold Email"
+    },
+    {
+      "parameters": {
+        "resume": "timeInterval",
+        "unit": "hours",
+        "amount": "={{ Math.floor(Math.random() * (72 - 48 + 1)) + 48 }}"
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [528, 304],
+      "id": "cold-wait-1",
+      "name": "Wait 48-72h (Cold)",
+      "webhookId": "fdf24874-464c-4371-947e-87e1add3ed58"
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('On form submission').item.json.Email }}",
+        "subject": "={{ $json.subject }}",
+        "emailType": "text",
+        "message": "={{ $json.body }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [752, 304],
+      "id": "cold-send-1",
+      "name": "Send Cold Email",
+      "webhookId": "217e85c1-8dff-4a2c-b720-31f50dc88672",
+      "credentials": {
+        "gmailOAuth2": { "id": "rdiFFCJRrQFKiWFa", "name": "Gmail OAuth2 API" }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "On form submission": { "main": [[{ "node": "Score Lead (BANT)", "type": "main", "index": 0 }]] },
+    "Score Lead (BANT)": { "main": [[{ "node": "Parse Score JSON", "type": "main", "index": 0 }]] },
+    "Parse Score JSON": { "main": [[{ "node": "Route by Score", "type": "main", "index": 0 }]] },
+    "Route by Score": {
+      "main": [
+        [{ "node": "Write Hot Email", "type": "main", "index": 0 }],
+        [{ "node": "Write Warm Email", "type": "main", "index": 0 }],
+        [{ "node": "Write Cold Email", "type": "main", "index": 0 }]
+      ]
+    },
+    "Write Hot Email": { "main": [[{ "node": "Parse Hot Email", "type": "main", "index": 0 }]] },
+    "Parse Hot Email": { "main": [[{ "node": "Send Hot Email", "type": "main", "index": 0 }]] },
+    "Write Warm Email": { "main": [[{ "node": "Parse Warm Email", "type": "main", "index": 0 }]] },
+    "Parse Warm Email": { "main": [[{ "node": "Wait 48-72h (Warm)", "type": "main", "index": 0 }]] },
+    "Wait 48-72h (Warm)": { "main": [[{ "node": "Send Warm Email", "type": "main", "index": 0 }]] },
+    "Write Cold Email": { "main": [[{ "node": "Parse Cold Email", "type": "main", "index": 0 }]] },
+    "Parse Cold Email": { "main": [[{ "node": "Wait 48-72h (Cold)", "type": "main", "index": 0 }]] },
+    "Wait 48-72h (Cold)": { "main": [[{ "node": "Send Cold Email", "type": "main", "index": 0 }]] }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1" },
+  "meta": { "templateCredsSetupCompleted": true },
+  "id": "kxPE36pYcrb2woWT-fixed",
+  "tags": []
+}
